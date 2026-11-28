@@ -157,6 +157,7 @@ impl PlayerView {
     pub(super) fn new_scorer(&self) -> qrs_analysis::Scorer {
         let mut s = qrs_analysis::Scorer::new(&self.chart.arr);
         s.transpose(self.mixer.pitch);
+        s.set_leniency(self.scorer.leniency());
         s
     }
 

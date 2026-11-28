@@ -19,7 +19,13 @@ pub fn keys(page: &str) -> &'static [&'static str] {
     match page {
         "sound" | "audio" => &["volume", "guitar_volume", "monitor", "monitor_mic"],
         // display_offset: the Screen timing, once the timing tool brings it (removing a missing key does nothing)
-        "timing" | "practice" => &["input_offset", "av_offset", "display_offset", "countdown"],
+        "timing" | "practice" => &[
+            "input_offset",
+            "av_offset",
+            "display_offset",
+            "countdown",
+            "hit_leniency",
+        ],
         "tone" => &["tone_v2", "tone_custom", "tone_preset"],
         "display" => &[
             "knobs",
@@ -116,7 +122,7 @@ fn default_of(key: &str) -> Option<Value> {
             json!(true)
         }
         "monitor_mic" | "string_colors" => json!(false),
-        "input_offset" | "av_offset" | "display_offset" => json!(0.0),
+        "input_offset" | "av_offset" | "display_offset" | "hit_leniency" => json!(0.0),
         "nam_input_dbu" => json!(qrs_audio::board::nam::INPUT_DBU),
         "tone_v2" => json!("as is"),
         "knobs" => json!("amp"),

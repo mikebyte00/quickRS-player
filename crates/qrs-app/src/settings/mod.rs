@@ -580,6 +580,11 @@ impl SettingsView {
                     self.changed(st, player);
                 }
             }
+            "lenient" => {
+                let v = st.config.f64("hit_leniency", 0.0) + arg.parse::<f64>().unwrap_or(0.0);
+                st.config.set("hit_leniency", v.clamp(0.0, 100.0).round());
+                self.changed(st, player);
+            }
             "notewidget" => {
                 let on = !st.config.bool("note_widget", true);
                 st.config.set("note_widget", on);

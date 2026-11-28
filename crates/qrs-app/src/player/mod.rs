@@ -25,6 +25,12 @@ mod practise;
 mod review;
 mod rules;
 mod runstats;
+
+/// Hit leniency (Settings › Timing, `hit_leniency` 0–100 %) as the scorer takes it (0–1).
+pub fn leniency(st: &AppState) -> f64 {
+    st.config.f64("hit_leniency", 0.0) / 100.0
+}
+
 #[cfg(test)]
 mod scenarios;
 mod songaudio;
@@ -846,7 +852,8 @@ impl PlayerView {
         if song_key.is_some() {
             chart.key = song_key; // (P49.1: one key for the song, from all its parts)
         }
-        let scorer = Scorer::new(&chart.arr);
+        let mut scorer = Scorer::new(&chart.arr);
+        scorer.set_leniency(leniency(st));
         let ids = st.ids(g);
         let sid = entry.id();
         let canonical = st.groups[g].canonical.clone();
@@ -1562,6 +1569,7 @@ impl PlayerView {
         self.auto_level = st.config.bool("auto_level", true);
         self.offset = st.config.f64("av_offset", 0.0);
         self.input_offset = st.config.f64("input_offset", 0.0);
+        self.scorer.set_leniency(leniency(st));
         self.highway.backdrop = highway::Backdrop::parse(&st.config.str("hw_backdrop", "live"));
         self.highway.size = highway::size_from(&st.config);
         self.highway.colours = highway::NoteColours::parse(&st.config.str("hw_colours", "vivid"));
@@ -2880,7 +2888,7 @@ impl PlayerView {
             .scorer
             .groups
             .iter()
-            .filter(|g| a <= g.t && g.t < b && (g.state.is_some() || g.t < now - qrs_analysis::detect::LATE))
+            .filter(|g| a <= g.t && g.t < b && (g.state.is_some() || g.t < now - self.scorer.late()))
             .collect();
         if groups.is_empty() || !self.has_input() {
             return None;

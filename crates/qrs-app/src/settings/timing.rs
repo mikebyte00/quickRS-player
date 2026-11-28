@@ -75,6 +75,7 @@ impl SettingsView {
         y = self.draw_offsets(ui, st, body, y) + gap;
         y = self.draw_reduce_delay(ui, st, body, y) + gap;
         y = self.draw_count_in(ui, st, body, y) + gap;
+        y = self.draw_leniency(ui, st, body, y) + gap;
         // Chart sync, folded: the chart against its own music (not your setup)
         let av = st.config.f64("av_offset", 0.0);
         let (h, open) = self.fold(
@@ -401,6 +402,64 @@ impl SettingsView {
         if !on {
             Self::changed_dot(&p, pos2(card.max.x - px(18.0), card.min.y + pad + px(8.0)));
         }
+        card.max.y
+    }
+
+    /// HIT LENIENCY: `hit_leniency` (0–100 %, 10 a step), how far off a note may be and still count. Early / Late
+    /// widen up to twice as far, Perfect half as much (`Scorer::set_leniency`). Returns the card's bottom.
+    fn draw_leniency(&mut self, ui: &mut Ui, st: &mut AppState, body: Rect, y: f32) -> f32 {
+        let p = ui.painter().clone();
+        let ctx = ui.ctx().clone();
+        let pad = px(22.0);
+        let hh = Self::h_heading(&ctx);
+        let card = Rect::from_min_size(
+            pos2(body.min.x, y),
+            vec2(
+                body.width(),
+                2.0 * pad + hh + px(18.0) + px(46.0) + px(14.0) + line_h(&ctx, 12.0),
+            ),
+        );
+        paint::card(&p, card, 24.0, false);
+        let (x, wd) = (card.min.x + pad, card.width() - 2.0 * pad);
+        let mut yy = self.heading(&p, "HIT LENIENCY", x, card.min.y + pad, None, "", "");
+        let pct = st.config.f64("hit_leniency", 0.0);
+        if pct > 0.0 {
+            Self::changed_dot(&p, pos2(card.max.x - px(18.0), card.min.y + pad + px(8.0)));
+        }
+        text::draw(
+            &p,
+            "how far off a note can be and still count",
+            pos2(x, yy - px(4.0)),
+            Align2::LEFT_TOP,
+            Style::new(12.0, 500, t().caption),
+            Some(wd),
+        );
+        yy += px(18.0);
+        let h = self.stepper(
+            ui,
+            x,
+            yy,
+            wd.min(px(520.0)),
+            ("Stricter", "", "lenient:-10"),
+            &format!("{pct:.0}%"),
+            ("More lenient", "", "lenient:10"),
+        );
+        let (perfect, early, late) = qrs_analysis::detect::windows(pct / 100.0);
+        let ms = |s: f64| (s * 1000.0).round();
+        caption_lines(
+            &p,
+            &format!(
+                "Perfect within \u{b1}{} ms; early up to {} ms, late up to {} ms, then a miss.",
+                ms(perfect),
+                ms(early),
+                ms(late),
+            ),
+            x,
+            yy + h + px(14.0),
+            wd,
+            12.0,
+            1,
+        );
         card.max.y
     }
 

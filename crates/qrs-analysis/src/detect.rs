@@ -31,6 +31,16 @@ use crate::spectrum::{Spectra, median};
 pub const EARLY: f64 = 0.20;
 pub const LATE: f64 = 0.35;
 pub const PERFECT: f64 = 0.10;
+/// The most `Scorer::set_leniency` takes: at 1.0 Early / Late are twice as wide and Perfect half as wide again.
+pub const MAX_LENIENCY: f64 = 1.0;
+
+/// The (perfect, early, late) windows in seconds at leniency `l` (0 to `MAX_LENIENCY`): Early / Late widen in
+/// full, Perfect by half as much, so more off-time notes score instead of missing while a green hit still means
+/// on time.
+pub fn windows(l: f64) -> (f64, f64, f64) {
+    let l = l.clamp(0.0, MAX_LENIENCY);
+    (PERFECT * (1.0 + l / 2.0), EARLY * (1.0 + l), LATE * (1.0 + l))
+}
 /// Seconds after the pluck before analysing (skips the pick noise).
 pub const ATTACK_SKIP: f64 = 0.015;
 
@@ -709,6 +719,10 @@ pub struct Scorer {
     inst: Instrument,
     part_is_bass: bool,
     octave_down: bool,
+    /// The judgement windows (seconds): `PERFECT`, `EARLY` and `LATE` widened by `set_leniency`.
+    perfect: f64,
+    early: f64,
+    late: f64,
 }
 
 /// Seconds after a chord's pluck that further plucks are taken as the same strum.
@@ -758,7 +772,25 @@ impl Scorer {
             inst: Instrument::Guitar,
             part_is_bass: arr.is_bass,
             octave_down: false,
+            perfect: PERFECT,
+            early: EARLY,
+            late: LATE,
         }
+    }
+
+    /// How forgiving the timing is, 0 (the usual windows) to `MAX_LENIENCY` (see `windows`).
+    pub fn set_leniency(&mut self, l: f64) {
+        (self.perfect, self.early, self.late) = windows(l);
+    }
+
+    /// The leniency `set_leniency` was given (back from the Perfect window).
+    pub fn leniency(&self) -> f64 {
+        (self.perfect / PERFECT - 1.0) * 2.0
+    }
+
+    /// The late window (seconds): a note unplayed this long after its time is missed.
+    pub fn late(&self) -> f64 {
+        self.late
     }
 
     /// The instrument the input plays (P32.3, a guitar by default): a bass's notes are read over its own window,
@@ -793,8 +825,8 @@ impl Scorer {
         if !self.inst.is_bass() {
             return None;
         }
-        let lo = self.times.partition_point(|&t| t < st - PERFECT);
-        let hi = self.times.partition_point(|&t| t <= st + PERFECT);
+        let lo = self.times.partition_point(|&t| t < st - self.perfect);
+        let hi = self.times.partition_point(|&t| t <= st + self.perfect);
         let gi = (lo..hi)
             .filter(|&i| self.groups[i].state == Some(Judgement::Early))
             .min_by(|&a, &b| {
@@ -922,7 +954,7 @@ impl Scorer {
     /// Forget judgements from time t on (after a seek or a loop pass).
     pub fn reset_from(&mut self, t: f64) {
         for g in &mut self.groups {
-            if g.t >= t - EARLY {
+            if g.t >= t - self.early {
                 g.state = None;
                 g.last_check = -1.0;
                 g.judged_wall = 0.0;
@@ -932,7 +964,7 @@ impl Scorer {
         while self.ptr < self.groups.len() && self.groups[self.ptr].state.is_some() {
             self.ptr += 1;
         }
-        while self.ptr < self.groups.len() && self.groups[self.ptr].t < t - LATE {
+        while self.ptr < self.groups.len() && self.groups[self.ptr].t < t - self.late {
             self.ptr += 1;
         }
         self.streak = 0;
@@ -941,9 +973,9 @@ impl Scorer {
     }
 
     fn judge(&mut self, gi: usize, dt: f64, now_wall: f64) {
-        let state = if dt > PERFECT {
+        let state = if dt > self.perfect {
             Judgement::Late
-        } else if dt < -PERFECT {
+        } else if dt < -self.perfect {
             Judgement::Early
         } else {
             Judgement::Hit
@@ -1015,7 +1047,7 @@ impl Scorer {
             self.legato(now, live, now_wall);
         }
         let mut i = self.ptr;
-        while i < self.groups.len() && self.groups[i].t + LATE < now {
+        while i < self.groups.len() && self.groups[i].t + self.late < now {
             if self.groups[i].state.is_none() {
                 self.miss(i, now_wall);
             }
@@ -1032,8 +1064,8 @@ impl Scorer {
 
     /// Unjudged groups whose window contains st, nearest first (at most 2).
     fn candidates(&self, st: f64) -> Vec<usize> {
-        let lo = self.times.partition_point(|&t| t < st - LATE);
-        let hi = self.times.partition_point(|&t| t <= st + EARLY);
+        let lo = self.times.partition_point(|&t| t < st - self.late);
+        let hi = self.times.partition_point(|&t| t <= st + self.early);
         let mut c: Vec<usize> = (lo..hi).filter(|&i| self.groups[i].state.is_none()).collect();
         c.sort_by(|&a, &b| {
             (self.groups[a].t - st)
@@ -1201,7 +1233,8 @@ impl Scorer {
             let gi = i;
             i += 1;
             let g = &self.groups[gi];
-            if g.state.is_some() || !g.legato || g.muted || now > g.t + LATE || now - g.last_check < 0.02 {
+            if g.state.is_some() || !g.legato || g.muted || now > g.t + self.late || now - g.last_check < 0.02
+            {
                 continue;
             }
             self.groups[gi].last_check = now;
@@ -1214,7 +1247,7 @@ impl Scorer {
                 self.buf = x;
                 if ok {
                     let heard_at = now - live.latency - n as f64 / rate as f64 / 2.0;
-                    self.judge(gi, (heard_at - g.t).max(-PERFECT), now_wall);
+                    self.judge(gi, (heard_at - g.t).max(-self.perfect), now_wall);
                 }
             }
         }
@@ -1350,6 +1383,37 @@ mod tests {
         );
         assert_eq!(s.score(), 150);
         assert!((s.accuracy() - 0.5).abs() < 1e-9);
+    }
+
+    /// Leniency widens Early / Late more than Perfect: 120 ms late turns from Late to a hit, 500 ms late from a miss
+    /// to Late.
+    #[test]
+    fn leniency_widens_the_windows() {
+        let rate = 48000;
+        let mut x = vec![0.0f32; rate as usize * 6];
+        add_note(&mut x, rate, 1.12, 43, 0.3);
+        add_note(&mut x, rate, 3.5, 47, 0.3);
+        let a = arr(&[(1.0, 0, 3), (3.0, 0, 7)]);
+        let src = Rec { rate, x };
+        let run = |l: f64| {
+            let mut s = Scorer::new(&a);
+            s.set_leniency(l);
+            assert!((s.leniency() - l.min(MAX_LENIENCY)).abs() < 1e-9);
+            s.feed([1.12, 3.5].map(|t| Pluck {
+                index: (t * rate as f64) as u64,
+                song_time: t,
+            }));
+            let live = Live {
+                source: &src,
+                level: 0.1,
+                latency: 0.0,
+            };
+            s.update(5.0, Some(&live), 5.0);
+            s.groups.iter().map(|g| g.state).collect::<Vec<_>>()
+        };
+        assert_eq!(run(0.0), vec![Some(Judgement::Late), Some(Judgement::Miss)]);
+        assert_eq!(run(1.0), vec![Some(Judgement::Hit), Some(Judgement::Late)]);
+        assert_eq!(run(5.0), run(1.0)); // clamped
     }
 
     #[test]

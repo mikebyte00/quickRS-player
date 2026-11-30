@@ -92,9 +92,11 @@ pub struct Theme {
     pub on_accent: Color32,
     /// The accent as text on an ivory key.
     pub accent_on_ivory: Color32,
-    /// Judged hit / late or early / miss (late turns gold when the accent is orange).
+    /// Judged hit / late / early / miss (late turns gold when the accent is orange; early is cool, so a habit of
+    /// rushing or dragging shows on the tab).
     pub hit: Color32,
     pub late: Color32,
+    pub early: Color32,
     pub miss: Color32,
     pub key_white: Color32,
     pub key_black: Color32,
@@ -177,6 +179,7 @@ pub const MIDNIGHT: Theme = Theme {
     accent_on_ivory: c(154, 95, 0),
     hit: c(92, 203, 134),
     late: c(240, 138, 75),
+    early: c(100, 170, 245),
     miss: c(240, 100, 90),
     key_white: c(223, 230, 238),
     key_black: c(15, 26, 36),
@@ -245,6 +248,7 @@ pub const GRAPHITE: Theme = Theme {
     accent_on_ivory: c(154, 95, 0),
     hit: c(92, 203, 134),
     late: c(240, 138, 75),
+    early: c(100, 170, 245),
     miss: c(240, 100, 90),
     key_white: c(223, 226, 232),
     key_black: c(31, 34, 38),
@@ -313,6 +317,7 @@ pub const DAYLIGHT: Theme = Theme {
     accent_on_ivory: c(156, 68, 0),
     hit: c(17, 112, 60),
     late: c(122, 95, 0),
+    early: c(30, 95, 180),
     miss: c(176, 47, 38),
     key_white: c(251, 250, 249),
     key_black: c(58, 54, 51),
@@ -434,7 +439,8 @@ pub fn judge_color(kind: &str) -> Color32 {
     let th = t();
     match kind {
         "hit" => th.hit,
-        "late" | "early" => th.late,
+        "late" => th.late,
+        "early" => th.early,
         _ => th.miss,
     }
 }
